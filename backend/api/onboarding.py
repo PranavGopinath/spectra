@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Depends
 from schemas.onboarding import OnboardingItemsResponse, SubmitPreferencesRequest, SubmitPreferencesResponse
-from dependencies import get_recommender
+from dependencies import get_recommender, verify_user_access
 from recommender import SpectraRecommender
 import logging
 
@@ -31,7 +31,7 @@ async def get_onboarding_items(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{user_id}/preferences", response_model=SubmitPreferencesResponse, tags=["Onboarding"])
+@router.post("/{user_id}/preferences", response_model=SubmitPreferencesResponse, tags=["Onboarding"], dependencies=[Depends(verify_user_access)])
 async def submit_initial_preferences(
     user_id: str,
     request: SubmitPreferencesRequest,

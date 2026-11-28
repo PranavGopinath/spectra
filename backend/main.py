@@ -62,7 +62,12 @@ app = FastAPI(
 )
 
 # Session middleware (required for OAuth)
-SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", os.getenv("JWT_SECRET_KEY", "change-this-secret-key-in-production"))
+import secrets
+SESSION_SECRET_KEY = (
+    os.getenv("SESSION_SECRET_KEY")
+    or os.getenv("JWT_SECRET_KEY")
+    or secrets.token_urlsafe(64)  # only holds short-lived OAuth state, so a random key is fine
+)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET_KEY,

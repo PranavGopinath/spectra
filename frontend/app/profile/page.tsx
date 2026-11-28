@@ -7,7 +7,7 @@ import { ArrowLeft, Sparkles } from 'lucide-react';
 import UserProfile from '@/components/UserProfile';
 import { BackgroundVisuals } from '@/components/background-visuals';
 import { getCurrentUser, User } from '@/lib/auth';
-import { getDimensions, UserResponse } from '@/lib/api';
+import { getDimensions, getUser, UserResponse } from '@/lib/api';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -23,8 +23,7 @@ export default function ProfilePage() {
     }
 
     // Fetch full user details
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/users/${currentUser.id}`)
-      .then(res => res.json())
+    getUser(currentUser.id)
       .then(data => {
         setUser(data);
         setIsLoading(false);

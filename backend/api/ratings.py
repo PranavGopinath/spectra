@@ -2,12 +2,13 @@
 
 from fastapi import APIRouter, HTTPException, Depends
 from schemas.rating import RatingRequest, RatingResponse, UserRatingsResponse
-from dependencies import get_recommender
+from dependencies import get_recommender, verify_user_access
 from recommender import SpectraRecommender
 import logging
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+# Mounted under /api/users/{user_id}/ratings: every route requires that user's token
+router = APIRouter(dependencies=[Depends(verify_user_access)])
 
 
 @router.post("", response_model=RatingResponse, tags=["Ratings"])
