@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
-import { setCurrentUser, setAccessToken } from '@/lib/auth';
-import { getUser, getUserRatings } from '@/lib/api';
+import { setCurrentUser, setAccessToken, logout, User } from '@/lib/auth';
+import { getMe, getUserRatings } from '@/lib/api';
 import { BackgroundVisuals } from '@/components/background-visuals';
 import OnboardingFlow from '@/components/OnboardingFlow';
 
@@ -13,57 +13,61 @@ function AuthCallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // The token is consumed from the URL on first run; guard against the
+  // effect re-running (e.g. React StrictMode) and finding it gone.
+  const handled = useRef(false);
 
   useEffect(() => {
-    const token = searchParams.get('token');
-    const userId = searchParams.get('user_id');
-    const errorMessage = searchParams.get('message');
+    if (handled.current) return;
+    handled.current = true;
 
+    const fail = (message: string) => {
+      setError(message);
+      setTimeout(() => router.push('/'), 3000);
+    };
+
+    const errorMessage = searchParams.get('message');
     if (errorMessage) {
-      setError(errorMessage);
-      setTimeout(() => {
-        router.push('/');
-      }, 3000);
+      fail(errorMessage);
       return;
     }
 
-    if (token && userId) {
-      // Store token
-      setAccessToken(token);
+    // The backend puts the token in the URL fragment (never sent to servers).
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    // Remove it from the address bar and browser history right away.
+    window.history.replaceState(null, '', window.location.pathname);
 
-      // Fetch user details
-      getUser(userId)
-        .then(async (userData) => {
-          setCurrentUser(userData);
-          setUser(userData);
-          
-          // Check if user needs onboarding (no ratings)
-          try {
-            const ratings = await getUserRatings(userId);
-            if (ratings.ratings.length === 0) {
-              setShowOnboarding(true);
-            } else {
-              router.push('/');
-            }
-          } catch {
-            // If we can't check ratings, assume they need onboarding
-            setShowOnboarding(true);
-          }
-        })
-        .catch((err) => {
-          setError(err.message || 'Failed to complete authentication');
-          setTimeout(() => {
-            router.push('/');
-          }, 3000);
-        });
-    } else {
-      setError('Missing authentication parameters');
-      setTimeout(() => {
-        router.push('/');
-      }, 3000);
+    if (!token) {
+      fail('Missing authentication parameters');
+      return;
     }
+
+    // Identify the user from the token itself, never from URL parameters.
+    getMe(token)
+      .then(async (userData) => {
+        setAccessToken(token);
+        setCurrentUser(userData);
+        setUser(userData);
+
+        // Check if user needs onboarding (no ratings)
+        try {
+          const ratings = await getUserRatings(userData.id);
+          if (ratings.ratings.length === 0) {
+            setShowOnboarding(true);
+          } else {
+            router.push('/');
+          }
+        } catch {
+          // If we can't check ratings, assume they need onboarding
+          setShowOnboarding(true);
+        }
+      })
+      .catch((err) => {
+        logout();
+        fail(err.message || 'Failed to complete authentication');
+      });
   }, [searchParams, router]);
 
   // Show onboarding if needed (mandatory for new users)

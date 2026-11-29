@@ -4,14 +4,15 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import RedirectResponse
 from schemas.auth import RegisterRequest, LoginRequest, TokenResponse, OAuthCallbackRequest
 from schemas.user import UserResponse
-from dependencies import get_recommender
+from dependencies import get_recommender, get_current_user
 from recommender import SpectraRecommender
 from auth import verify_password, get_password_hash, create_access_token, decode_access_token
 from authlib.integrations.starlette_client import OAuth
 from starlette.config import Config
 import os
 import logging
-from typing import Optional
+from typing import Optional, Dict
+from urllib.parse import urlencode
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -229,25 +230,19 @@ async def oauth_callback(
         # Create access token
         access_token = create_access_token(data={"sub": user['id'], "email": user['email']})
         
-        # Redirect to frontend with token
-        frontend_callback = f"{FRONTEND_URL}/auth/callback?token={access_token}&user_id={user['id']}"
+        # Redirect to frontend with the token in the URL fragment: fragments are never
+        # sent to servers or leaked via Referer. The frontend resolves the user via /me.
+        frontend_callback = f"{FRONTEND_URL}/auth/callback#{urlencode({'token': access_token})}"
         return RedirectResponse(url=frontend_callback)
         
-    except HTTPException:
-        raise
     except Exception as e:
         logger.error(f"Error in OAuth callback: {e}")
-        error_url = f"{FRONTEND_URL}/auth/error?message={str(e)}"
+        message = e.detail if isinstance(e, HTTPException) else "Authentication failed. Please try again."
+        error_url = f"{FRONTEND_URL}/auth/callback?{urlencode({'message': message})}"
         return RedirectResponse(url=error_url)
 
 
 @router.get("/me", response_model=UserResponse, tags=["Auth"])
-async def get_current_user(
-    token: str = Depends(lambda: None),  # Will be extracted from Authorization header
-    recommender: SpectraRecommender = Depends(get_recommender)
-):
-    """Get current authenticated user."""
-    # This is a placeholder - in production, use proper dependency injection for token
-    # For now, we'll handle this in the frontend
-    pass
-
+async def get_me(current_user: Dict = Depends(get_current_user)):
+    """Get the currently authenticated user."""
+    return current_user

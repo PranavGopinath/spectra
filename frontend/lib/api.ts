@@ -2,7 +2,31 @@
  * API client for Spectra backend
  */
 
+import { getAccessToken, logout } from './auth';
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+/**
+ * fetch() for endpoints that require the signed-in user.
+ * Sends the Bearer token; on 401 (missing/expired/invalid token) clears local
+ * auth state and returns to the home page so the user can sign in again.
+ */
+async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = getAccessToken();
+  const headers = new Headers(init.headers);
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+
+  if (response.status === 401 && typeof window !== 'undefined') {
+    logout();
+    window.location.assign('/');
+  }
+
+  return response;
+}
 
 export interface TasteAnalysisResponse {
   taste_vector: number[];
@@ -367,10 +391,26 @@ export function initiateOAuth(provider: 'google' | 'github'): void {
 }
 
 /**
- * Get user by ID
+ * Get the user that the stored access token belongs to.
+ * Uses plain fetch: a 401 here is an expected outcome the caller handles.
+ */
+export async function getMe(token: string): Promise<UserResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to verify sign-in: ${response.statusText}`);
+  }
+
+  return response.json();
+}
+
+/**
+ * Get user by ID (must be the signed-in user)
  */
 export async function getUser(userId: string): Promise<UserResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/users/${userId}`);
+  const response = await authFetch(`/api/users/${userId}`);
 
   if (!response.ok) {
     throw new Error(`Failed to get user: ${response.statusText}`);
@@ -386,7 +426,7 @@ export async function addRating(
   userId: string,
   rating: RatingRequest
 ): Promise<RatingResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/users/${userId}/ratings`, {
+  const response = await authFetch(`/api/users/${userId}/ratings`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -406,7 +446,7 @@ export async function addRating(
  * Get all ratings for a user
  */
 export async function getUserRatings(userId: string): Promise<UserRatingsResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/users/${userId}/ratings`);
+  const response = await authFetch(`/api/users/${userId}/ratings`);
 
   if (!response.ok) {
     throw new Error(`Failed to get user ratings: ${response.statusText}`);
@@ -419,7 +459,7 @@ export async function getUserRatings(userId: string): Promise<UserRatingsRespons
  * Delete a rating
  */
 export async function deleteRating(userId: string, itemId: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/users/${userId}/ratings/${itemId}`, {
+  const response = await authFetch(`/api/users/${userId}/ratings/${itemId}`, {
     method: 'DELETE',
   });
 
@@ -432,7 +472,7 @@ export async function deleteRating(userId: string, itemId: string): Promise<void
  * Get user's taste profile computed from ratings
  */
 export async function getUserTasteProfile(userId: string): Promise<UserTasteProfileResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/users/${userId}/taste-profile`);
+  const response = await authFetch(`/api/users/${userId}/taste-profile`);
 
   if (!response.ok) {
     throw new Error(`Failed to get user taste profile: ${response.statusText}`);
@@ -463,8 +503,8 @@ export async function getUserRecommendations(
     params.append('exclude_rated', options.exclude_rated.toString());
   }
 
-  const url = `${API_BASE_URL}/api/users/${userId}/recommendations${params.toString() ? '?' + params.toString() : ''}`;
-  const response = await fetch(url);
+  const path = `/api/users/${userId}/recommendations${params.toString() ? '?' + params.toString() : ''}`;
+  const response = await authFetch(path);
 
   if (!response.ok) {
     throw new Error(`Failed to get user recommendations: ${response.statusText}`);
@@ -522,7 +562,7 @@ export async function submitInitialPreferences(
   userId: string,
   ratings: OnboardingRating[]
 ): Promise<SubmitPreferencesResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/onboarding/${userId}/preferences`, {
+  const response = await authFetch(`/api/onboarding/${userId}/preferences`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

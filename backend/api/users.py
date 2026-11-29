@@ -1,8 +1,8 @@
 """User management endpoints."""
 
 from fastapi import APIRouter, HTTPException, Depends
-from schemas.user import CreateUserRequest, UserResponse, UserTasteProfileResponse
-from dependencies import get_recommender
+from schemas.user import UserResponse, UserTasteProfileResponse
+from dependencies import get_recommender, verify_user_access
 from recommender import SpectraRecommender
 from typing import Optional
 import logging
@@ -11,27 +11,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.post("", response_model=UserResponse, tags=["Users"])
-async def create_user(
-    request: CreateUserRequest,
-    recommender: SpectraRecommender = Depends(get_recommender)
-):
-    """Create a new user account."""
-    try:
-        user = recommender.db.user.create_user(
-            email=request.email,
-            username=request.username
-        )
-        return user
-    except Exception as e:
-        error_msg = str(e).lower()
-        if "duplicate" in error_msg or "unique" in error_msg or "already exists" in error_msg:
-            raise HTTPException(status_code=400, detail="User with this email or username already exists")
-        logger.error(f"Error creating user: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.get("/{user_id}", response_model=UserResponse, tags=["Users"])
+@router.get("/{user_id}", response_model=UserResponse, tags=["Users"], dependencies=[Depends(verify_user_access)])
 async def get_user(
     user_id: str,
     recommender: SpectraRecommender = Depends(get_recommender)
@@ -49,7 +29,7 @@ async def get_user(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{user_id}/taste-profile", response_model=UserTasteProfileResponse, tags=["Users"])
+@router.get("/{user_id}/taste-profile", response_model=UserTasteProfileResponse, tags=["Users"], dependencies=[Depends(verify_user_access)])
 async def get_user_taste_profile(
     user_id: str,
     recommender: SpectraRecommender = Depends(get_recommender)
@@ -80,7 +60,7 @@ async def get_user_taste_profile(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{user_id}/recommendations", tags=["Recommendations"])
+@router.get("/{user_id}/recommendations", tags=["Recommendations"], dependencies=[Depends(verify_user_access)])
 async def get_user_recommendations(
     user_id: str,
     media_types: Optional[str] = None,

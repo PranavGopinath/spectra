@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Heart, Bookmark, Trash2, TrendingUp } from 'lucide-react';
-import { getUserRatings, deleteRating, UserRatingWithItem, UserResponse } from '@/lib/api';
+import { getUserRatings, getUserTasteProfile, deleteRating, UserRatingWithItem, UserResponse } from '@/lib/api';
 import { getCurrentUser } from '@/lib/auth';
 import TasteRadar from './TasteRadar';
 import RecommendationCard from './RecommendationCard';
@@ -36,10 +36,7 @@ export default function UserProfile({ user, dimensionNames, onRatingDeleted }: U
       // Try to load taste profile if user has ratings
       if (data.ratings.length > 0) {
         try {
-          const profile = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/users/${user.id}/taste-profile`);
-          if (profile.ok) {
-            setTasteProfile(await profile.json());
-          }
+          setTasteProfile(await getUserTasteProfile(user.id));
         } catch {
           // Taste profile not available yet
         }

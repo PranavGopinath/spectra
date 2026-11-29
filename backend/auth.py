@@ -4,16 +4,28 @@ from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
 from passlib.context import CryptContext
+import logging
 import os
+import secrets
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # JWT settings
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-change-in-production")
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+if not SECRET_KEY:
+    # Never fall back to a well-known constant: anyone could forge tokens with it.
+    # A random per-process key is safe but logs everyone out on every restart.
+    SECRET_KEY = secrets.token_urlsafe(64)
+    logger.warning(
+        "JWT_SECRET_KEY is not set; using a random key. "
+        "Sessions will not survive restarts. Set JWT_SECRET_KEY in production."
+    )
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 
